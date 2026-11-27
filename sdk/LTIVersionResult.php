@@ -15,16 +15,11 @@ use SimpleXMLElement;
  */
 class LTIVersionResult extends LTIResult {
     private $systemPlugins = [];
-    private $includeApacheModules = false;
 
-    protected function buildXML(): SimpleXMLElement {
-        $simpleXml = parent::buildXML();
-
-        if ($this->includeApacheModules && function_exists('apache_get_modules')) {
-            $modules = $simpleXml->addChild('meta_apache_modules');
-            foreach (apache_get_modules() as $module) {
-                $modules->addChild('module', $module);
-            }
+    protected function buildContent(SimpleXMLElement $simpleXml, bool $authenticated): void {
+        // The plugins are information about the system.
+        if (!$authenticated) {
+            return;
         }
         if (!empty($this->systemPlugins)) {
             $plugins = $simpleXml->addChild('meta_system_plugins');
@@ -32,19 +27,15 @@ class LTIVersionResult extends LTIResult {
                 $this->buildNode($plugins, 'plugin', $plugin);
             }
         }
-        return $simpleXml;
     }
 
     /**
-     * If enabled the list of apache modules will be included in the response.
-     * This helps the support of IT-Recht Kanzlei to troubleshoot
-     * problematic interactions between the modules and this plugin.
-     *
+     * @deprecated The list of Apache modules is no longer part of the response. Calling this
+     *             method has no effect. It will be removed in a future version of the SDK.
      * @param bool $include
      * @return self
      */
     public function includeApacheModules(bool $include): self {
-        $this->includeApacheModules = $include;
         return $this;
     }
 

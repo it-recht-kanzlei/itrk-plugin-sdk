@@ -43,15 +43,85 @@ class LTIPushData {
         self::DOCTYPE_CANCELLATION_POLICY
     ];
 
-    private $xmlData = null;
+    /** @var \SimpleXMLElement */
+    private $xmlData;
 
-     /**
-      * @throws LTIError
-      */
-    public function __construct(\SimpleXMLElement $xmlData) {
+    /** @var LTIPdfDownloader */
+    private $pdfDownloader;
+
+    /** @var string|null Null, if user_account_id is not set. */
+    private $multiShopId;
+
+    /** @var string */
+    private $type;
+
+    /** @var string */
+    private $title;
+
+    /** @var string */
+    private $languageIso639_1;
+
+    /** @var string */
+    private $languageIso639_2b;
+
+    /** @var string */
+    private $country;
+
+    /** @var string */
+    private $textHtml;
+
+    /** @var string */
+    private $text;
+
+    /** @var string Base64 encoded PDF, empty if not transferred. */
+    private $pdfBase64;
+
+    /** @var string Empty if not transferred. */
+    private $pdfUrl;
+
+    /** @var string Empty if not transferred. */
+    private $pdfMd5;
+
+    /** @var string|null Null, if rechtstext_pdf_filenamebase_suggestion is not set. */
+    private $fileName;
+
+    /** @var string */
+    private $localizedFileName;
+
+    /** @var string|null The PDF file, once it has been decoded or downloaded. */
+    private $pdf = null;
+
+    /**
+     * Validates the push request and provides its data.
+     *
+     * @param \SimpleXMLElement $xmlData
+     * @param LTIPdfDownloader|null $pdfDownloader Used to check the URL of the PDF file and to
+     *                                            download it. By default, PDF files are only
+     *                                            downloaded from IT-Recht Kanzlei.
+     * @throws LTIError
+     */
+    public function __construct(\SimpleXMLElement $xmlData, ?LTIPdfDownloader $pdfDownloader = null) {
+        $this->pdfDownloader = $pdfDownloader ?? new LTIPdfDownloader();
+        (new LTIPushDataValidator($xmlData, $this->pdfDownloader))->validate();
+
+        // The values are copied, so changes to the XML (see getXml()) do not affect them.
         $this->xmlData = $xmlData;
+        $this->multiShopId = isset($xmlData->user_account_id) ? (string)$xmlData->user_account_id : null;
+        $this->type = (string)$xmlData->rechtstext_type;
+        $this->title = (string)$xmlData->rechtstext_title;
+        $this->languageIso639_1 = (string)$xmlData->rechtstext_language;
+        $this->languageIso639_2b = (string)$xmlData->rechtstext_language_iso639_2b;
+        $this->country = (string)$xmlData->rechtstext_country;
+        $this->textHtml = (string)$xmlData->rechtstext_html;
+        $this->text = (string)$xmlData->rechtstext_text;
 
-        $this->validateXml();
+        $this->pdfBase64 = (string)$xmlData->rechtstext_pdf;
+        $this->pdfUrl = (string)$xmlData->rechtstext_pdf_url;
+        $this->pdfMd5 = (string)$xmlData->rechtstext_pdf_md5hash;
+        $this->fileName = isset($xmlData->rechtstext_pdf_filenamebase_suggestion)
+            ? (string)$xmlData->rechtstext_pdf_filenamebase_suggestion
+            : null;
+        $this->localizedFileName = (string)$xmlData->rechtstext_pdf_localized_filenamebase_suggestion;
     }
 
     /**
@@ -59,14 +129,23 @@ class LTIPushData {
      * identifier selected by the user in the client portal. Use this identifier to
      * determine in which sales channel the legal text should be stored.
      *
+     * The identifier may be any string. It is not validated by the SDK, so make sure
+     * to escape it accordingly before using it (e.g. in database queries or file paths).
+     *
      * @return string
      * @throws LTIError
      */
     public function getMultiShopId(): string {
-        // Only check this element, if it is explicitly requested.
+        // Only check this element if it is explicitly requested.
         // The implementations that are not multishop-capable do not require this parameter to be set.
-        $this->validateXmlElement('user_account_id', LTIError::INVALID_USER_ACCOUNT_ID);
-        return (string)$this->xmlData->user_account_id;
+        if ($this->multiShopId === null) {
+            throw new LTIError('user_account_id is not set.', LTIError::INVALID_USER_ACCOUNT_ID);
+        }
+        // Do not use empty(), as "0" is a valid value.
+        if ($this->multiShopId === '') {
+            throw new LTIError('user_account_id may not be empty.', LTIError::INVALID_USER_ACCOUNT_ID);
+        }
+        return $this->multiShopId;
     }
 
     /**
@@ -79,7 +158,7 @@ class LTIPushData {
      * @return string
      */
     public function getType(): string {
-        return (string)$this->xmlData->rechtstext_type;
+        return $this->type;
     }
 
     /**
@@ -88,7 +167,7 @@ class LTIPushData {
      * @return string
      */
     public function getTitle(): string {
-        return (string)$this->xmlData->rechtstext_title;
+        return $this->title;
     }
 
     /**
@@ -97,7 +176,7 @@ class LTIPushData {
      * @return string
      */
     public function getLanguageIso639_1(): string {
-        return (string)$this->xmlData->rechtstext_language;
+        return $this->languageIso639_1;
     }
 
     /**
@@ -107,7 +186,7 @@ class LTIPushData {
      * @return string
      */
     public function getLanguageIso639_2b(): string {
-        return (string)$this->xmlData->rechtstext_language_iso639_2b;
+        return $this->languageIso639_2b;
     }
 
     /**
@@ -117,7 +196,7 @@ class LTIPushData {
      * @return string
      */
     public function getCountry(): string {
-        return (string)$this->xmlData->rechtstext_country;
+        return $this->country;
     }
 
     /**
@@ -134,12 +213,12 @@ class LTIPushData {
     }
 
     /**
-     * The legal text in the HTML variant
+     * The legal text in the HTML variant. The HTML contains basic formatting elements only.
      *
      * @return string
      */
     public function getTextHtml(): string {
-        return (string)$this->xmlData->rechtstext_html;
+        return $this->textHtml;
     }
 
     /**
@@ -148,7 +227,7 @@ class LTIPushData {
      * @return string
      */
     public function getText(): string {
-        return (string)$this->xmlData->rechtstext_text;
+        return $this->text;
     }
 
     /**
@@ -158,18 +237,19 @@ class LTIPushData {
      * @return bool
      */
     public function hasPdf(): bool {
-        return (($this->xmlData->rechtstext_pdf != null) && !empty($this->xmlData->rechtstext_pdf))
-            || (($this->xmlData->rechtstext_pdf_url != null) && !empty($this->xmlData->rechtstext_pdf_url));
+        return ($this->pdfBase64 !== '') || ($this->pdfUrl !== '');
     }
 
     /**
-     * Suggestion for the file name of the PDF document.
+     * Suggestion for the file name of the PDF document in the language of the legal text.
+     * The suggestion does not contain a file extension, please append ".pdf" yourself.
+     * It consists of letters, digits, spaces, hyphens and underscores only.
      *
      * @return string
      */
     public function getLocalizedFileName(): string {
         if ($this->hasPdf()) {
-            return (string)$this->xmlData->rechtstext_pdf_localized_filenamebase_suggestion;
+            return $this->localizedFileName;
         }
         return '';
     }
@@ -177,125 +257,65 @@ class LTIPushData {
     /**
      * Suggestion for the file name of the PDF document. It is no longer recommended to use
      * this element as a suggestion.
+     * The suggestion does not contain a file extension, please append ".pdf" yourself.
      *
      * @deprecated Use getLocalizedFileName() instead.
      * @return string
      */
     public function getFileName(): string {
-        if (isset($this->xmlData->rechtstext_pdf_filenamebase_suggestion)) {
-            return (string)$this->xmlData->rechtstext_pdf_filenamebase_suggestion;
+        if ($this->fileName !== null) {
+            return $this->fileName;
         }
-        return (string)$this->getLocalizedFileName();
+        return $this->getLocalizedFileName();
     }
 
     /**
-     * Downloads the pdf file from the specified url.
+     * The legal text in the PDF variant. If the PDF file is not part of the request, it is
+     * downloaded from rechtstext_pdf_url. The PDF file is kept, so it is only downloaded once.
      *
      * @return string
      * @throws LTIError
      */
-    private function downloadPdf(): string {
-        $this->validateXmlElement('rechtstext_pdf_url', [], LTIError::INVALID_DOCUMENT_PDF);
-
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, (string)$this->xmlData->rechtstext_pdf_url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-        curl_setopt($ch, CURLOPT_AUTOREFERER, false);
-        curl_setopt($ch, CURLOPT_HEADER, false);
-        $result = curl_exec($ch);
-        $error = null;
-        if (($errNo = curl_errno($ch)) !== CURLE_OK) {
-            $error = new LTIError(
-                sprintf('Unable to download PDF file. cURL error (%d): %s', $errNo, curl_error($ch)),
-                LTIError::INVALID_DOCUMENT_PDF
-            );
-        } elseif (($statusCode = curl_getinfo($ch, CURLINFO_HTTP_CODE)) !== 200) {
-            $error = new LTIError(
-                sprintf('Unable to download PDF file. HTTP status code: %d.', $statusCode),
-                LTIError::INVALID_DOCUMENT_PDF
-            );
-        }
-        curl_close($ch);
-
-        if ($error instanceof LTIError) {
-            throw $error;
-        }
-        return $result;
-    }
-
-     /**
-      * The legal text in the PDF variant.
-      *
-      * @throws LTIError
-      */
     public function getPdf(): string {
+        if ($this->pdf !== null) {
+            return $this->pdf;
+        }
         if (!$this->hasPdf()) {
             throw new LTIError('No pdf available!', LTIError::INVALID_DOCUMENT_PDF);
         }
 
-        if (isset($this->xmlData->rechtstext_pdf) && !empty($this->xmlData->rechtstext_pdf)) {
-            $pdfBin = base64_decode($this->xmlData->rechtstext_pdf, true);
+        if ($this->pdfBase64 !== '') {
+            // Whitespace (e.g. line breaks) is ignored by base64_decode().
+            $pdf = base64_decode($this->pdfBase64, true);
         } else {
-            $pdfBin = $this->downloadPdf();
+            try {
+                $pdf = $this->pdfDownloader->download($this->pdfUrl, $this->pdfMd5);
+            } catch (\InvalidArgumentException | \RuntimeException $e) {
+                throw new LTIError($e->getMessage(), LTIError::INVALID_DOCUMENT_PDF);
+            }
         }
 
-        if (substr($pdfBin, 0, 4) != '%PDF') {
+        if (!is_string($pdf) || (substr($pdf, 0, 4) !== '%PDF')) {
             throw new LTIError('Content of PDF file is invalid.', LTIError::INVALID_DOCUMENT_PDF);
         }
 
-        return (string)$pdfBin;
+        $this->pdf = $pdf;
+        return $this->pdf;
     }
 
     /**
-     * Returns the raw parsed XML-Data. The use of this method is discouraged,
-     * as each property you want to use is accessible via a dedicated getter.
+     * Returns the parsed XML document of the push request.
      *
-     * This method should only be used for debugging purposes.
+     * IT-Recht Kanzlei may transfer additional elements for individual partners, which are not
+     * known to the SDK. Use this method to access them. Please note that the SDK does not
+     * validate these elements, so you have to validate them yourself.
+     *
+     * For all elements known to the SDK, please use the dedicated getters. They return the
+     * validated values, even if the returned XML document is changed.
      *
      * @return \SimpleXMLElement
      */
     public function getXml(): \SimpleXMLElement {
         return $this->xmlData;
-    }
-
-    /**
-     * @param string $name Element to check
-     * @param int $errorCode Error code to be thrown in case of an invalid item.
-     * @param array|null $allowedValues List of expected values. If no list is specified,
-     *                                  the value is only checked for not empty.
-     * @return void
-     * @throws LTIError
-     */
-    private function validateXmlElement(string $name, int $errorCode, array $allowedValues = []): void {
-        if (!isset($this->xmlData->$name)) {
-            throw new LTIError($name . ' is not set.', $errorCode);
-        }
-        $value = (string)$this->xmlData->$name;
-        if (empty($value)) {
-            throw new LTIError($name . ' may not be empty.', $errorCode);
-        }
-        if (!empty($allowedValues) && !in_array($value, $allowedValues)) {
-            throw new LTIError($name . ' contains an invalid value.', $errorCode);
-        }
-    }
-
-    /**
-     * Validates the xml document. In the event of an error, an LTIError is thrown.
-     *
-     * @return void
-     * @throws LTIError
-     */
-    private function validateXml(): void {
-        $this->validateXmlElement('rechtstext_type', LTIError::INVALID_DOCUMENT_TYPE, self::ALLOWED_DOCUMENT_TYPES);
-        $this->validateXmlElement('rechtstext_title', LTIError::INVALID_DOCUMENT_TITLE);
-        $this->validateXmlElement('rechtstext_language', LTIError::INVALID_DOCUMENT_LANGUAGE);
-        $this->validateXmlElement('rechtstext_language_iso639_2b', LTIError::INVALID_DOCUMENT_LANGUAGE);
-        $this->validateXmlElement('rechtstext_country', LTIError::INVALID_DOCUMENT_COUNTRY);
-        $this->validateXmlElement('rechtstext_text', LTIError::INVALID_DOCUMENT_TEXT);
-        $this->validateXmlElement('rechtstext_html', LTIError::INVALID_DOCUMENT_HTML);
-
-        if (((string)$this->xmlData->rechtstext_type !== 'impressum') && $this->hasPdf()) {
-            $this->validateXmlElement('rechtstext_pdf_localized_filenamebase_suggestion', LTIError::INVALID_FILE_NAME);
-        }
     }
 }

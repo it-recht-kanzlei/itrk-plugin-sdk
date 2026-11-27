@@ -38,36 +38,38 @@ class LTIError extends \Exception {
 
     /**
      * @var int
-     *     en: Value for rechtstext_text is empty.
-     *     de: Wert für rechtstext_text ist leer.
+     *     en: Value for rechtstext_text is empty or contains HTML.
+     *     de: Wert für rechtstext_text ist leer oder enthält HTML.
      */
     const INVALID_DOCUMENT_TEXT = 5;
 
     /**
      * @var int
-     *     en: Value for rechtstext_html is empty.
-     *     de: Wert für rechtstext_html ist leer.
+     *     en: Value for rechtstext_html is empty or contains forbidden elements, attributes, URLs or CSS.
+     *     de: Wert für rechtstext_html ist leer oder enthält verbotene Elemente, Attribute, URLs oder CSS.
      */
     const INVALID_DOCUMENT_HTML = 6;
 
     /**
      * @var int
-     *     en: Value for rechtstext_pdf or rechtstext_pdf_url is empty or invalid.
-     *     de: Wert für rechtstext_pdf bzw. rechtstext_pdf_url ist leer oder ungültig.
+     *     en: Value for rechtstext_pdf, rechtstext_pdf_url or rechtstext_pdf_md5hash is empty or invalid,
+     *         or the PDF file cannot be downloaded.
+     *     de: Wert für rechtstext_pdf, rechtstext_pdf_url bzw. rechtstext_pdf_md5hash ist leer oder ungültig,
+     *         oder die PDF-Datei kann nicht heruntergeladen werden.
      */
     const INVALID_DOCUMENT_PDF = 7;
 
     /**
      * @var int
-     *     en: Value for rechtstext_pdf_filenamebase_suggestion is empty or invalid.
-     *     de: Wert für rechtstext_pdf_filenamebase_suggestion ist leer oder ungültig.
+     *     en: Value for rechtstext_pdf_localized_filenamebase_suggestion is empty or invalid.
+     *     de: Wert für rechtstext_pdf_localized_filenamebase_suggestion ist leer oder ungültig.
      */
     const INVALID_FILE_NAME = 8;
 
     /**
      * @var int
-     *     en: Value for rechtstext_language is empty.
-     *     de: Wert für rechtstext_language ist leer.
+     *     en: Value for rechtstext_language or rechtstext_language_iso639_2b is empty or invalid.
+     *     de: Wert für rechtstext_language bzw. rechtstext_language_iso639_2b ist leer oder ungültig.
      */
     const INVALID_DOCUMENT_LANGUAGE = 9;
 
@@ -89,8 +91,8 @@ class LTIError extends \Exception {
 
     /**
      * @var int
-     *     en: Error parsing the XML data.
-     *     de: Fehler beim parsen der XML-Daten.
+     *     en: Error parsing the XML data, e.g. because it is not UTF-8 encoded or contains a DOCTYPE.
+     *     de: Fehler beim Parsen der XML-Daten, z. B. weil sie nicht UTF-8-kodiert sind oder einen DOCTYPE enthalten.
      */
     const PARSING_ERROR = 12;
 
@@ -103,17 +105,17 @@ class LTIError extends \Exception {
 
     /**
      * @var int
-     *     en: Value for `rechtstext_country` is empty or the country transmitted is not available as a sales country
+     *     en: Value for `rechtstext_country` is empty or invalid or the country transmitted is not available as a sales country
      *         for the selected sales channel.
-     *     de: Wert für `rechtstext_country` ist leer oder das übermittelte Land steht für den gewählten Verkaufskanal
+     *     de: Wert für `rechtstext_country` ist leer oder ungültig oder das übermittelte Land steht für den gewählten Verkaufskanal
      *         nicht als Verkaufsland zur Verfügung.
      */
     const INVALID_DOCUMENT_COUNTRY = 17;
 
     /**
      * @var int
-     *     en: Value for `rechtstext_title` is empty.
-     *     de: Wert für rechtstext_title ist leer.
+     *     en: Value for `rechtstext_title` is empty or contains HTML.
+     *     de: Wert für `rechtstext_title` ist leer oder enthält HTML.
      */
     const INVALID_DOCUMENT_TITLE = 18;
 

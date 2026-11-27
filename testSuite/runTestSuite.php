@@ -10,6 +10,7 @@ $available_long_options = [
     'user-account-id::',
     'test-name::',
     'post-form',
+    'single-channel',
     'verbose'
 ];
 $args = getopt($available_short_options, $available_long_options);
@@ -50,7 +51,8 @@ $runner = new TestRunner(new Options(
     $args['api-token'] ?? '',
     $args['user-account-id'] ?? '',
     isset($args['post-form']),
-    isset($args['verbose'])
+    isset($args['verbose']),
+    isset($args['single-channel'])
 ));
 
 if (!isset($args['test-name'])) {

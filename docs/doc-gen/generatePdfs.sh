@@ -15,6 +15,8 @@ do
         --listings \
         --lua-filter="$SCRIPT_DIR/scripts/promote-headers.lua" \
         --lua-filter="$SCRIPT_DIR/scripts/escape-dollar-codeblock.lua" \
+        --lua-filter="$SCRIPT_DIR/scripts/keep-together.lua" \
+        --lua-filter="$SCRIPT_DIR/scripts/table-widths.lua" \
         --template="$SCRIPT_DIR/template.tex"
 
 done

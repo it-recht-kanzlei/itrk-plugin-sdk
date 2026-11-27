@@ -14,11 +14,9 @@ class LTIPushResult extends LTIResult {
         $this->targetUrl = $targetUrl;
     }
 
-    protected function buildXML(): SimpleXMLElement {
-        $simpleXml = parent::buildXML();
+    protected function buildContent(SimpleXMLElement $simpleXml, bool $authenticated): void {
         if (!empty($this->targetUrl)) {
-            $simpleXml->addChild('target_url', $this->targetUrl);
+            self::addTextChild($simpleXml, 'target_url', $this->targetUrl);
         }
-        return $simpleXml;
     }
 }

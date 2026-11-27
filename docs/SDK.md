@@ -3,9 +3,15 @@
 **Note:** *This document describes the PHP SDK. For a description of the XML exchange format, please read
 the document [LTI XML Specification](LTI_XML_Specification.md).
 
+IT-Recht Kanzlei uses XML files to transfer legal texts to its clients’ systems.
+
+**Important:** The texts are transferred to the target systems exclusively via a push mechanism.
+To do this, your system must provide an API endpoint that is publicly accessible.
+
 The data is transferred to your interface via POST in XML format. The XML document is UTF-8 encoded.
 Currently, the XML document can be transferred as `Content-Type: text/xml` (preferred) or alternatively
 as `application/x-www-form-urlencoded` with the POST parameter `xml` (`$_POST['xml']`).
+
 Other agreements are possible.
 
 ## Implementation and use of the PHP SDK
@@ -37,6 +43,9 @@ The validity of the transmitted token must be checked here if the system is to w
 The token should be generated automatically by your system. To generate a random token, you can use
 the `LTI::generateToken()` method. The token should be displayed to the user of your interface so that
 the user can store the token in the client portal of the IT-Recht Kanzlei.
+
+Compare the transmitted token using `hash_equals()` instead of `==` or `===`, so the
+comparison cannot be evaluated by measuring the response time.
 
 This is the preferred authentication method.
 
@@ -76,6 +85,74 @@ is written in a language that your system does not support, please throw an exce
 of type `LTIError` with the corresponding error code and an error message that allows
 the user of your interface to correct the error themselves. For more details, please
 read the section “Error Codes”.
+
+##### Validation of the transmitted data
+
+Before your `handleActionPush()` implementation is called, the SDK validates the transmitted data.
+If an element does not meet the following requirements, the push is rejected with the
+specified error code and your implementation is not called.
+
+* `rechtstext_type` (error code 4): `impressum`, `agb`, `datenschutz` or `widerruf`
+* `rechtstext_title` (error code 18): Plain text in a single line, no HTML tags
+* `rechtstext_language` (error code 9): ISO 639-1, two lowercase letters
+* `rechtstext_language_iso639_2b` (error code 9): ISO 639-2/B, three lowercase letters
+* `rechtstext_country` (error code 17): ISO 3166-1 alpha-2, two uppercase letters
+* `rechtstext_text` (error code 5): Plain text, no HTML tags
+* `rechtstext_html` (error code 6): Basic HTML only, see `LTIHtmlValidator`
+* `rechtstext_pdf` (error code 7): Base64 encoded PDF document (optional, see below)
+* `rechtstext_pdf_url` (error code 7): URL from which the PDF document can be downloaded
+* `rechtstext_pdf_md5hash` (error code 7): MD5 checksum of the PDF document
+* `rechtstext_pdf_filenamebase_suggestion` (error code 19): Suggested file name for the PDF without file extension, only letters, digits, spaces, `-` and `_`
+* `rechtstext_pdf_localized_filenamebase_suggestion` (error code 8): Suggested file name for the PDF in the language of the legal text without file extension, only letters, digits, spaces, `-` and `_`
+
+The HTML in `rechtstext_html` is checked to ensure that it contains basic formatting only.
+If it contains other elements, attributes or content, the push is rejected. For details,
+please refer to the class `LTIHtmlValidator` and the
+[LTI XML Specification](LTI_XML_Specification.md). You can also use `LTIHtmlValidator::validate()`
+to check HTML yourself, e.g. legal texts that have been stored by an older version of your plugin.
+If the HTML is not allowed, the method throws an `\InvalidArgumentException`.
+
+If IT-Recht Kanzlei transfers a PDF version of the legal text, all `rechtstext_pdf_*` elements
+are always included. If one of them is missing, the push is rejected. Only `rechtstext_pdf` is
+optional: IT-Recht Kanzlei may omit this element if the XML document would otherwise become so
+large that your server rejects it due to the maximum POST size. In this case, `getPdf()`
+automatically downloads the PDF via `rechtstext_pdf_url`.
+Currently, no PDF is transferred for the legal text type `impressum`.
+
+The suggested file names do not contain a file extension. Please append `.pdf` yourself before
+saving the file.
+
+When the PDF file is downloaded via `rechtstext_pdf_url`, `getPdf()` verifies the
+MD5 checksum. The file may not exceed 20 MB.
+
+The PDF file is only downloaded via HTTPS with a valid certificate from the servers of IT-Recht Kanzlei (`it-recht-kanzlei.de` and
+`itrk.legal` including subdomains, see `LTIPdfDownloader::ALLOWED_HOSTS`). Otherwise, anyone who
+obtains the access credentials of your interface could make your server send requests to any
+address, e.g. within your internal network. If you want to transfer PDFs from your own test
+server during development, you can allow its host name or IP address:
+
+```php
+$lti = new \ITRechtKanzlei\LegalText\Sdk\LTI($ltiHandler, '1.2', '1.0');
+// Only use this during development!
+$lti->addAllowedPdfHost('test.example.com');
+$lti->addAllowedPdfHost('127.0.0.1');
+```
+
+For hosts allowed this way, the security checks are relaxed: The PDF file may also be downloaded
+via HTTP or via HTTPS with an invalid or self-signed certificate.
+
+**Important:** Never use `addAllowedPdfHost()` in a production system, not even depending on a
+setting. Otherwise, anyone who obtains the access credentials of your interface could make your
+server send requests to the allowed hosts.
+
+The value of `getMultiShopId()` is not validated and may be any string. Please escape
+it accordingly before using it, e.g. in database queries or file paths.
+
+By arrangement with IT-Recht Kanzlei, additional partner-specific elements that are not known
+to the SDK can be transferred with a push. `LTIPushData::getXml()` gives you access to the
+complete XML document and thus to these elements. The SDK does not validate them, so please
+validate the values yourself. For all other elements, please use the corresponding getter
+methods, they return the validated values.
 
 ### Use of the LTI class and the LTI handler you have implemented.
 
@@ -159,6 +236,12 @@ only use the error codes defined in the file.
 
 Avoid using the error code 99 as much as possible.
 
+If the authentication fails, the response does not contain any information about your
+system (versions, `meta_*` elements, file paths, stack traces). For exceptions that are
+not of type `LTIError`, the error message is omitted as well in this case. Therefore,
+please throw an `LTIError` exception in `preHandleRequest()` if the error message should
+be visible to the user, and make sure that it does not contain any confidential information.
+
 You can define your own error codes with the number range >= 100. Please inform
 IT-Recht Kanzlei of the error code and its meaning. Error codes for other generic errors
 can also be added to the number range < 100 by agreement.
@@ -179,7 +262,6 @@ IT-Recht Kanzlei. The following information is required to integrate your system
 IT-Recht Kanzlei's client portal:
 
 * Endpoint at which your connection is accessible,
-* Type of data transfer (form-urlencoded or as XML document),
 * Authentication method (token or username/password and password hash algorithm, if applicable)
 * Does your system support PDF attachments
 

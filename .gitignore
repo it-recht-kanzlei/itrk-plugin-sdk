@@ -4,3 +4,6 @@ docs/example-implementation/storage/*.xml
 docs/example-implementation/storage/*.txt
 docs/example-implementation/storage/*.html
 docs/example-implementation/storage/*.pdf
+.phpunit.result.cache
+.phpunit.cache
+/vendor/

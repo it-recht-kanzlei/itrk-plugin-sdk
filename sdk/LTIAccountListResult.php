@@ -58,29 +58,27 @@ class LTIAccountListResult extends LTIResult {
         return $this;
     }
 
-    protected function buildXml(): SimpleXMLElement {
-        $simpleXml = parent::buildXML();
+    protected function buildContent(SimpleXMLElement $simpleXml, bool $authenticated): void {
 
         foreach ($this->accountList as $key => $account) {
             $ac = $simpleXml->addChild('account');
-            $ac->addChild('accountid', $key);
-            $ac->addChild('accountname', $account['name']);
+            self::addTextChild($ac, 'accountid', $key);
+            self::addTextChild($ac, 'accountname', $account['name']);
             if (!empty($account['locales'])) {
                 $loc = $ac->addChild('locales');
                 foreach ($account['locales'] as $locale) {
-                    $loc->addChild('locale', $locale);
+                    self::addTextChild($loc, 'locale', $locale);
                 }
             }
             if (!empty($account['countries'])) {
                 $c = $ac->addChild('countries');
                 foreach ($account['countries'] as $country) {
-                    $c->addChild('country', $country);
+                    self::addTextChild($c, 'country', $country);
                 }
             }
             if (!empty($account['additionalData'])) {
                 $this->buildNode($ac, 'additionaldata', $account['additionalData']);
             }
         }
-        return $simpleXml;
     }
 }

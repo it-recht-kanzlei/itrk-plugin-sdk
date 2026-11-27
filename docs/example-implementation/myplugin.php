@@ -33,6 +33,12 @@ $lti = new \ITRechtKanzlei\LegalText\Sdk\LTI($ltiHandler, '1.2', '1.0');
 // Should be disabled for the production version of your plugin.
 $lti->setIncludeErrorStackTrace(true);
 
+// PDF files are only downloaded from the servers of IT-Recht Kanzlei. During development,
+// you can allow your own test server (host name or IP address). For these hosts, the PDF file
+// may also be downloaded via HTTP or via HTTPS with an invalid certificate.
+// NEVER use this in the production version of your plugin!
+// $lti->addAllowedPdfHost('test.example.com');
+
 // 3. Handle the request
 if ((strpos($_SERVER['CONTENT_TYPE'], 'x-www-form-urlencoded') !== false)
     && isset($_POST['xml'])

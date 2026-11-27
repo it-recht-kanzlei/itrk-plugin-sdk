@@ -3,9 +3,15 @@
 **Hinweis:** *Dieses Dokument beschreibt das PHP SDK. Für eine Beschreibung des XML Austauschformates lesen Sie
 bitte das Dokument [LTI XML Spezifikation](LTI_XML_Specification_de.md).*
 
+Die IT-Recht Kanzlei nutzt XML Dateien, um Rechtstexte an die Systeme ihrer Mandanten zu übertragen.
+
+**Wichtig:** Die Texte werden ausschließlich per Push-Mechanismus an die Zielsysteme übertragen.
+Dafür muss Ihr System einen API-Endpunkt zur Verfügung stellen, der öffentlich erreichbar ist.
+
 Die Daten werden per POST im XML-Format an Ihre Schnittstelle übertragen. Das XML-Dokument ist UTF-8 kodiert.
 Aktuell kann das XML-Dokument als `Content-Type: text/xml` übertragen werden (bevorzugt) oder alternativ als
 `application/x-www-form-urlencoded` mit dem POST-Parameter `xml` (`$_POST['xml']`).
+
 Andere Vereinbarungen sind möglich.
 
 ## Implementierung und Verwendung des PHP-SDKs
@@ -41,7 +47,10 @@ Token zu erzeugen können Sie die Methode `LTI::generateToken()` verwenden.
 Der Token sollte dem Nutzer Ihrer Schnittstelle angezeigt werden, damit der Nutzer
 den Token im Mandantenportal der IT-Recht Kanzlei hinterlegen kann.
 
-Dies ist die bevorzugte Authentifikationsmethode.
+Vergleichen Sie den übermittelten Token mit `hash_equals()` statt mit `==` oder `===`,
+damit der Vergleich nicht über die Antwortzeit ausgewertet werden kann.
+
+Dies ist die bevorzugte Authentifizierungsmethode.
 
 ##### validateUserPass(string $username, string $password): bool
 
@@ -83,6 +92,75 @@ in einer Sprache verfasst ist, die Ihr System nicht unterstützt, werfen Sie bit
 eine Exception vom Typ `LTIError` mit dem entsprechenden Fehlercode und einer
 Fehlernachricht, die es dem Nutzer Ihrer Schnittstelle ermöglicht den Fehler
 selbst zu beheben. Für weitere Details lesen Sie bitte den Abschnitt "Fehler-Codes".
+
+##### Prüfung der übertragenen Daten
+
+Bevor Ihre `handleActionPush()` Implementation aufgerufen wird, prüft das SDK die übertragenen Daten.
+Entspricht ein Element nicht den folgenden Vorgaben, wird der Push mit dem
+angegebenen Fehlercode abgelehnt und Ihre Implementation nicht aufgerufen.
+
+* `rechtstext_type` (Fehlercode 4): `impressum`, `agb`, `datenschutz` oder `widerruf`
+* `rechtstext_title` (Fehlercode 18): Reiner Text in einer Zeile, keine HTML-Tags
+* `rechtstext_language` (Fehlercode 9): ISO 639-1, zwei Kleinbuchstaben
+* `rechtstext_language_iso639_2b` (Fehlercode 9): ISO 639-2/B, drei Kleinbuchstaben
+* `rechtstext_country` (Fehlercode 17): ISO 3166-1 alpha-2, zwei Großbuchstaben
+* `rechtstext_text` (Fehlercode 5): Reiner Text, keine HTML-Tags
+* `rechtstext_html` (Fehlercode 6): Nur einfaches HTML, siehe `LTIHtmlValidator`
+* `rechtstext_pdf` (Fehlercode 7): Base64-kodiertes PDF Dokument (optional, siehe unten)
+* `rechtstext_pdf_url` (Fehlercode 7): URL, von der das PDF Dokument heruntergeladen werden kann
+* `rechtstext_pdf_md5hash` (Fehlercode 7): MD5-Prüfsumme für das PDF Dokument
+* `rechtstext_pdf_filenamebase_suggestion` (Fehlercode 19): Vorgeschlagener Dateiname für das PDF ohne Dateiendung, nur Buchstaben, Ziffern, Leerzeichen, `-` und `_`
+* `rechtstext_pdf_localized_filenamebase_suggestion` (Fehlercode 8): Vorgeschlagener Dateiname für das PDF in Landessprache ohne Dateiendung, nur Buchstaben, Ziffern, Leerzeichen, `-` und `_`
+
+Das HTML in `rechtstext_html` wird darauf geprüft, dass es nur einfache Formatierungen
+enthält. Enthält es andere Elemente, Attribute oder Inhalte, wird der Push abgelehnt.
+Details finden Sie in der Klasse `LTIHtmlValidator` und in der
+[LTI XML Spezifikation](LTI_XML_Specification_de.md). Mit `LTIHtmlValidator::validate()` können
+Sie auch selbst HTML prüfen, z. B. Rechtstexte, die von einer älteren Version Ihres Plugins
+gespeichert wurden. Bei unzulässigem HTML wirft die Methode eine `\InvalidArgumentException`.
+
+Überträgt die IT-Recht Kanzlei eine PDF-Version des Rechtstextes, sind alle `rechtstext_pdf_*`
+Elemente immer enthalten. Fehlt eines davon, wird der Push abgelehnt. Optional ist nur
+`rechtstext_pdf`: Die IT-Recht Kanzlei kann das Element weglassen, falls das XML-Dokument sonst
+so groß würde, dass Ihr Server es wegen der maximalen POST-Größe ablehnt. `getPdf()` lädt das PDF
+in diesem Fall automatisch über `rechtstext_pdf_url` herunter.
+Für den Rechtstexttyp `impressum` wird aktuell kein PDF übertragen.
+
+Die vorgeschlagenen Dateinamen enthalten keine Dateiendung. Bitte ergänzen Sie `.pdf` selbst,
+bevor Sie die Datei speichern.
+
+Beim Herunterladen der PDF-Datei über `rechtstext_pdf_url` prüft `getPdf()` die
+MD5-Prüfsumme. Die Datei darf höchstens 20 MB groß sein.
+
+Die PDF-Datei wird nur per HTTPS mit gültigem Zertifikat von den Servern der IT-Recht Kanzlei heruntergeladen (`it-recht-kanzlei.de`
+und `itrk.legal` samt Subdomains, siehe `LTIPdfDownloader::ALLOWED_HOSTS`). Andernfalls könnte jemand,
+der in den Besitz der Zugangsdaten Ihrer Schnittstelle gelangt, Ihren Server Anfragen an beliebige
+Adressen stellen lassen, z. B. in Ihrem internen Netzwerk. Möchten Sie während der Entwicklung PDFs
+von einem eigenen Testserver übertragen, können Sie dessen Hostnamen oder IP-Adresse freigeben:
+
+```php
+$lti = new \ITRechtKanzlei\LegalText\Sdk\LTI($ltiHandler, '1.2', '1.0');
+// Nur während der Entwicklung verwenden!
+$lti->addAllowedPdfHost('test.example.com');
+$lti->addAllowedPdfHost('127.0.0.1');
+```
+
+Für so freigegebene Hosts sind die Sicherheitsprüfungen gelockert: Die PDF-Datei darf auch per HTTP
+oder per HTTPS mit ungültigem bzw. selbst signiertem Zertifikat heruntergeladen werden.
+
+**Wichtig:** Verwenden Sie `addAllowedPdfHost()` niemals in einem Produktivsystem, auch nicht
+abhängig von einer Einstellung. Jeder, der in den Besitz der Zugangsdaten Ihrer Schnittstelle
+gelangt, könnte Ihren Server sonst Anfragen an die freigegebenen Hosts stellen lassen.
+
+Der Wert von `getMultiShopId()` wird nicht geprüft und kann eine beliebige Zeichenkette
+sein. Bitte maskieren Sie ihn entsprechend, bevor Sie ihn verwenden, z. B. in
+Datenbankabfragen oder Dateipfaden.
+
+In Absprache mit der IT-Recht Kanzlei können beim Push weitere, partnerspezifische Elemente
+übertragen werden, die das SDK nicht kennt. Über `LTIPushData::getXml()` haben Sie Zugriff auf
+das vollständige XML-Dokument und damit auf diese Elemente. Das SDK prüft sie nicht, bitte
+prüfen Sie die Werte daher selbst. Für alle übrigen Elemente verwenden Sie bitte die
+jeweiligen Getter-Methoden, sie liefern die geprüften Werte.
 
 ### Verwendung der LTI Klasse und des von Ihnen implementierten LTIHandlers.
 
@@ -171,6 +249,13 @@ wenn möglich, nur die in der Datei definierten Fehler-Codes.
 
 Vermeiden Sie die Verwendung des Fehlercodes 99 so gut es geht.
 
+Schlägt die Authentifizierung fehl, enthält die Antwort keine Informationen über
+Ihr System (Versionen, `meta_*`-Elemente, Dateipfade, Stacktraces). Von Exceptions,
+die nicht vom Typ `LTIError` sind, wird in diesem Fall auch die Fehlernachricht nicht
+ausgegeben. Werfen Sie in `preHandleRequest()` daher bitte eine `LTIError` Exception,
+wenn die Fehlernachricht für den Nutzer sichtbar sein soll, und achten Sie darauf, dass
+sie keine vertraulichen Informationen enthält.
+
 Eigene Fehlercodes können mit dem Zahlenraum >= 100 definiert werden. Bitte teilen
 Sie den Fehlercode und dessen Bedeutung der IT-Recht Kanzlei mit. Fehlercodes für
 weitere generische Fehler können nach Absprache auch dem Zahlenraum < 100 hinzugefügt werden.
@@ -193,7 +278,6 @@ der IT-Recht Kanzlei. Folgende Informationen werden benötigt, um Ihr System in 
 zu integrieren:
 
 * Endpunkt, unter dem Ihre Anbindung erreichbar ist,
-* Übertragungsart der Daten (form-urlencoded oder als XML-Dokument),
 * Authentifizierungsmethode (Token oder Username/Password und ggf. Password-Hash-Algorithmus)
 * Unterstützt ihr System die PDF-Anhänge
 

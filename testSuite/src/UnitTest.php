@@ -71,7 +71,7 @@ abstract class UnitTest {
 
         $addHeaders = [];
         if (empty($this->options->userAccountId) && $this->isMultiShopTest()) {
-            if ($this->options->url === TestRunner::LOCAL_TEST_SERVER) {
+            if ($this->options->singleChannel || ($this->options->url === TestRunner::LOCAL_TEST_SERVER)) {
                 // No multi-shop system, otherwise a user account id would have been provided.
                 $msg = sprintf(
                     "Test %s skipped. Provide a user-account-id if your system supports multiple sales channels.",

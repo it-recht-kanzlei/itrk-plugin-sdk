@@ -3,8 +3,16 @@
 **Hinweis:** *Dieses Dokument beschreibt die XML Spezifikation. Für eine Beschreibung des SDKs lesen Sie
 bitte das Dokument [SDK](SDK_de.md).*
 
-Die IT-Recht Kanzlei nutzt XML Dateien, um Rechtstexte in die Systeme unserer Mandanten zu übertragen.
-Es gibt drei verschiedene Aktionen und die entsprechenden Antworten, die Ihr System unterstützen muss.
+Die IT-Recht Kanzlei nutzt XML Dateien, um Rechtstexte an die Systeme ihrer Mandanten zu übertragen.
+
+**Wichtig:** Die Texte werden ausschließlich per Push-Mechanismus an die Zielsysteme übertragen.
+Dafür muss Ihr System einen API-Endpunkt zur Verfügung stellen, der öffentlich erreichbar ist.
+
+Die API-Server der Kanzlei übertragen die Rechtstexte entsprechend dieser XML-Spezifikation.
+Das XML-Dokument wird mit dem Content-Type `text/xml; charset=utf-8` als POST-Request gesendet.
+
+Um der Spezifikation zu entsprechen, muss Ihr System drei verschiedene Befehle (action-Parameter) verarbeiten
+und entsprechende XML-Antworten generieren können.
 
 ## Basisstruktur und Authentifikation
 
@@ -247,7 +255,6 @@ Mit dieser Action werden die Rechtstexte übertragen.
   <rechtstext_language>de</rechtstext_language>
   <rechtstext_language_iso639_2b>ger</rechtstext_language_iso639_2b>
   <rechtstext_pdf_filenamebase_suggestion>agb</rechtstext_pdf_filenamebase_suggestion>
-  <rechtstext_pdf_filename_suggestion>agb.pdf</rechtstext_pdf_filename_suggestion>
   <rechtstext_pdf_localized_filenamebase_suggestion>allgemeine-geschaeftsbedingungen-und-kundeninformationen</rechtstext_pdf_localized_filenamebase_suggestion>
   <rechtstext_pdf_url>https://www.it-recht-kanzlei.de/rechtstexte/m1/181/1/1234567890abcdef1234567890abcdef.pdf</rechtstext_pdf_url>
   <rechtstext_pdf>
@@ -319,26 +326,32 @@ Inhaltsverzeichnis&#13;
 
 * `rechtstext_pdf_filenamebase_suggestion` [string] _veraltet_
 
-  Vorschlag für den Dateinamen des PDF-Dokumentes. Es wird nicht mehr empfohlen dieses Element als Vorschlag zu nutzen.
+  Vorschlag für den Dateinamen des PDF-Dokumentes ohne Dateiendung. Es wird nicht mehr empfohlen dieses Element als
+  Vorschlag zu nutzen.
   Es wird nur noch für ältere Systeme übermittelt, die diesen Wert verwenden.
 
   Verwenden Sie alternativ `rechtstext_pdf_localized_filenamebase_suggestion`.
 
-* `rechtstext_pdf_filename_suggestion` [string] _veraltet_
-
-  Identisch zu `rechtstext_pdf_filenamebase_suggestion` mit Dateiendung.
-
 * `rechtstext_pdf_localized_filenamebase_suggestion` [string]
 
-  Vorschlag für den Dateinamen des PDF-Dokumentes.
+  Vorschlag für den Dateinamen des PDF-Dokumentes in der Sprache des Rechtstextes, ohne Dateiendung (z. B.
+  `widerrufsbelehrung`). Der Vorschlag besteht nur aus Buchstaben, Ziffern, Leerzeichen, `-` und `_`. Bitte ergänzen
+  Sie die Dateiendung `.pdf` selbst.
 
 * `rechtstext_pdf_url` [url]
 
-  URL, unter der die PDF-Version des Rechtstextes abgerufen werden kann.
+  HTTPS-URL, unter der die PDF-Version des Rechtstextes abgerufen werden kann. Die PDF-Dateien werden
+  ausschließlich von Servern unter den Domains `it-recht-kanzlei.de` und `itrk.legal` (inkl. Subdomains)
+  ausgeliefert. Wir empfehlen, PDF-Dateien nur von diesen Domains herunterzuladen, damit Ihr Server über
+  dieses Element keine Anfragen an beliebige andere Adressen stellt.
 
 * `rechtstext_pdf` [text] (Base64-kodiert)
 
   PDF-Version des Rechtstextes als Base64 kodierter String.
+
+  Dieses Element ist optional. Die IT-Recht Kanzlei kann es weglassen, falls das XML-Dokument sonst so groß würde,
+  dass Ihr Server es wegen der maximalen POST-Größe ablehnt. Laden Sie das PDF in diesem Fall über
+  `rechtstext_pdf_url` herunter.
 
 * `rechtstext_pdf_md5hash` [string]
 
@@ -350,9 +363,47 @@ Inhaltsverzeichnis&#13;
 
 * `rechtstext_html` [text]
 
-  HTML-Variante des Rechtstextes. Bitte beachten Sie, dass alle Sonderzeichen und HTML Tags URL-encoded sind.
+  HTML-Variante des Rechtstextes. Bitte beachten Sie, dass alle Sonderzeichen und HTML Tags XML-maskiert sind
+  (z. B. `&lt;p&gt;` für `<p>`).
+
+  Die IT-Recht Kanzlei überträgt in `rechtstext_html` ausschließlich einfaches HTML zur Formatierung des Textes:
+
+  * Elemente:
+    * Überschriften und Abschnitte: `h1`–`h6`, `section`, `article`
+    * Gruppierung: `div`, `p`, `hr`, `blockquote`, `address`, `figure`, `figcaption`, `pre`
+    * Listen: `ol`, `ul`, `li`, `dl`, `dt`, `dd`
+    * Tabellen: `table`, `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot`, `tr`, `th`, `td`
+    * Text: `span`, `a`, `img`, `strong`, `b`, `i`, `em`, `u`, `s`, `small`, `sub`, `sup`, `mark`, `abbr`,
+      `cite`, `q`, `dfn`, `code`, `time`, `del`, `ins`, `wbr`, `br`
+  * Attribute:
+    * bei allen Elementen: `id`, `class`, `title`, `style`, `lang`, `dir`, `role` und `aria-*`
+    * bei `a`: `href`, `target`, `rel`
+    * bei `img`: `src`, `alt`, `width`, `height`
+    * bei `ol`: `start`, `reversed`, `type`; bei `li`: `value`
+    * bei `th`: `colspan`, `rowspan`, `headers`, `scope`; bei `td`: `colspan`, `rowspan`, `headers`
+    * bei `col` und `colgroup`: `span`
+    * bei `time`, `del` und `ins`: `datetime`
+  * Links (`href`) verwenden ausschließlich die Protokolle `http`, `https`, `mailto` und `tel`, Bilder (`src`)
+    werden ausschließlich über `http` oder `https` eingebunden.
+  * Die CSS-Angaben im Attribut `style` dienen ausschließlich der Darstellung. Sie laden keine externen
+    Ressourcen nach (z. B. über `url()` oder `@import`), enthalten keine ausführbaren Ausdrücke und lösen
+    Elemente nicht aus dem Textfluss (z. B. über `position`, `z-index` oder `transform`).
+  * Kommentare, Skripte, Event-Handler (`on*`-Attribute) und eingebettete Inhalte wie `iframe` oder `object`
+    werden nicht übertragen.
+
+  Aktuell verwendet die IT-Recht Kanzlei nur einen Teil dieser Elemente und Attribute. Bitte akzeptieren Sie
+  dennoch alle aufgeführten, damit Ihr System auch künftige Versionen der Rechtstexte ohne Anpassung verarbeiten kann.
+
+  Rechtstexte der IT-Recht Kanzlei entsprechen stets diesen Vorgaben. Wir empfehlen dennoch, das HTML vor der
+  Verarbeitung gegen diese Vorgaben zu prüfen und abweichende Rechtstexte abzulehnen. Ihr API-Endpunkt ist
+  öffentlich erreichbar: Sollten Dritte jemals in den Besitz der Zugangsdaten Ihrer Schnittstelle gelangen,
+  verhindert diese Prüfung, dass sie getarnt als Rechtstext schädliche Inhalte in Ihr System einschleusen.
+  Das PHP-SDK führt diese Prüfung bereits automatisch durch.
 
 Es müssen nicht alle Elemente von Ihnen genutzt werden, wenn Ihr System diese Informationen nicht verwenden kann.
+
+Überträgt die IT-Recht Kanzlei eine PDF-Version des Rechtstextes, sind alle `rechtstext_pdf_*` Elemente enthalten.
+Die einzige Ausnahme ist aus den oben genannten Gründen möglicherweise `rechtstext_pdf`.
 
 Aktuell gibt es keine PDF-Version vom Rechtstext mit dem Typ "impressum". Dementsprechend existieren beim Push eines
 Rechtstextes von diesem Typen die `rechtstext_pdf_*` Elemente nicht.
@@ -394,7 +445,7 @@ zu beheben, können Sie gerne innerhalb der Fehlermeldung Hinweise zur Fehlerbeh
 | 5          | Wert für `rechtstext_text` ist leer.                                                                                                                                                  |
 | 6          | Wert für `rechtstext_html` ist leer.                                                                                                                                                  |
 | 7          | Wert für `rechtstext_pdf` bzw. `rechtstext_pdf_url` ist leer oder ungültig.                                                                                                           |
-| 8          | Wert für `rechtstext_pdf_filename_suggestion`, `rechtstext_pdf_filenamebase_suggestion` ist leer oder ungültig _(veraltet)_.                                                          |
+| 8          | Wert für `rechtstext_pdf_localized_filenamebase_suggestion` ist leer oder ungültig.                                                                                                   |
 | 19         | Wert für `rechtstext_pdf_filenamebase_suggestion` ist leer oder ungültig.                                                                                                             |
 | 20         | Der Shop wurde geschlossen und existiert nicht mehr.                                                                                                                                  |
 | 50         | Rechtstext kann nicht gespeichert werden. Bitte geben Sie in dem Feld `error_message` den genauen Grund an.                                                                           |
@@ -436,7 +487,6 @@ der IT-Recht Kanzlei. Folgende Informationen werden benötigt, um Ihr System in 
 der Kanzlei zu integrieren:
 
 * Endpunkt, unter dem Ihre Anbindung erreichbar ist,
-* Übertragungsart der Daten (form-urlencoded oder als XML-Dokument),
 * Authentifizierungsmethode (Token oder Username/Password und ggf. Password-Hash-Algorithmus)
 * Unterstützt ihr System die PDF-Anhänge
 

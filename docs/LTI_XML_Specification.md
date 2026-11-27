@@ -1,7 +1,18 @@
 # LTI XML Specification
 
-IT-Recht Kanzlei uses XML files to transfer legal texts to our clients' systems.
-There are three different actions and the corresponding responses that your system must support.
+**Notice:** *This document describes the XML specification. For a description of the SDK,
+please refer to the [SDK document](SDK.md).*
+
+IT-Recht Kanzlei uses XML files to transfer legal texts to its clients’ systems.
+
+**Important:** The texts are transferred to the target systems exclusively via a push mechanism.
+To do this, your system must provide an API endpoint that is publicly accessible.
+
+The IT-Recht Kanzlei’s API servers transfer the legal texts in accordance with this XML specification.
+The XML document is sent as a POST request with the content type `text/xml; charset=utf-8`.
+
+To comply with the specification, your system must be able to process three different commands (action parameters)
+and generate the corresponding XML responses.
 
 ## Basic structure and authentication
 
@@ -242,7 +253,6 @@ This action is used to transfer the legal texts.
   <rechtstext_language>en</rechtstext_language>
   <rechtstext_language_iso639_2b>eng</rechtstext_language_iso639_2b>
   <rechtstext_pdf_filenamebase_suggestion>agb</rechtstext_pdf_filenamebase_suggestion>
-  <rechtstext_pdf_filename_suggestion>agb.pdf</rechtstext_pdf_filename_suggestion>
   <rechtstext_pdf_localized_filenamebase_suggestion>general-terms-and-conditions</rechtstext_pdf_localized_filenamebase_suggestion>
   <rechtstext_pdf_url>https://www.it-recht-kanzlei.de/rechtstexte/m1/181/1/1234567890abcdef1234567890abcdef.pdf</rechtstext_pdf_url>
   <rechtstext_pdf>
@@ -318,26 +328,31 @@ Table of Contents&#13;
 
 * `rechtstext_pdf_filenamebase_suggestion` [string] _deprecated_
 
-  Suggestion for the file name of the PDF document. It is no longer recommended to use this element as a suggestion.
+  Suggestion for the file name of the PDF document without file extension. It is no longer recommended to use this
+  element as a suggestion.
   It is only transmitted for older systems that use this value.
 
   Alternatively, use `rechtstext_pdf_localized_filenamebase_suggestion`.
 
-* `rechtstext_pdf_filename_suggestion` [string] _deprecated_
-
-  Identical to `rechtstext_pdf_filenamebase_suggestion` with file extension.
-
 * `rechtstext_pdf_localized_filenamebase_suggestion` [string]
 
-  Suggestion for the file name of the PDF document.
+  Suggestion for the file name of the PDF document in the language of the legal text, without file extension (e.g.
+  `cancellation-policy`). The suggestion consists of letters, digits, spaces, `-` and `_` only. Please append the
+  file extension `.pdf` yourself.
 
 * `rechtstext_pdf_url` [url]
 
-  URL where the PDF version of the legal text can be downloaded.
+  HTTPS URL where the PDF version of the legal text can be downloaded. The PDF files are delivered
+  exclusively by servers under the domains `it-recht-kanzlei.de` and `itrk.legal` (including subdomains).
+  We recommend downloading PDF files from these domains only, so your server cannot be made to send
+  requests to arbitrary other addresses via this element.
 
 * `rechtstext_pdf` [text] (base64-encoded)
 
   PDF version of the legal text as a base64-encoded string.
+
+  This element is optional. IT-Recht Kanzlei may omit it if the XML document would otherwise become so large that
+  your server rejects it due to the maximum POST size. In this case, download the PDF via `rechtstext_pdf_url`.
 
 * `rechtstext_pdf_md5hash` [string]
 
@@ -349,9 +364,47 @@ Table of Contents&#13;
 
 * `rechtstext_html` [text]
 
-  HTML variant of the legal text. Please note that all special characters and HTML tags are URL-encoded. 
+  HTML variant of the legal text. Please note that all special characters and HTML tags are XML-escaped
+  (e.g. `&lt;p&gt;` for `<p>`).
+
+  IT-Recht Kanzlei transfers only basic HTML for formatting the text in `rechtstext_html`:
+
+  * Elements:
+    * Headings and sections: `h1`–`h6`, `section`, `article`
+    * Grouping: `div`, `p`, `hr`, `blockquote`, `address`, `figure`, `figcaption`, `pre`
+    * Lists: `ol`, `ul`, `li`, `dl`, `dt`, `dd`
+    * Tables: `table`, `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot`, `tr`, `th`, `td`
+    * Text: `span`, `a`, `img`, `strong`, `b`, `i`, `em`, `u`, `s`, `small`, `sub`, `sup`, `mark`, `abbr`,
+      `cite`, `q`, `dfn`, `code`, `time`, `del`, `ins`, `wbr`, `br`
+  * Attributes:
+    * for all elements: `id`, `class`, `title`, `style`, `lang`, `dir`, `role` and `aria-*`
+    * for `a`: `href`, `target`, `rel`
+    * for `img`: `src`, `alt`, `width`, `height`
+    * for `ol`: `start`, `reversed`, `type`; for `li`: `value`
+    * for `th`: `colspan`, `rowspan`, `headers`, `scope`; for `td`: `colspan`, `rowspan`, `headers`
+    * for `col` and `colgroup`: `span`
+    * for `time`, `del` and `ins`: `datetime`
+  * Links (`href`) use only the protocols `http`, `https`, `mailto` and `tel`, images (`src`) are embedded
+    via `http` or `https` only.
+  * The CSS declarations in the `style` attribute are used for presentation only. They do not load external
+    resources (e.g. via `url()` or `@import`), do not contain executable expressions and do not remove elements
+    from the text flow (e.g. via `position`, `z-index` or `transform`).
+  * Comments, scripts, event handlers (`on*` attributes) and embedded content such as `iframe` or `object`
+    are not transferred.
+
+  Currently, IT-Recht Kanzlei uses only some of these elements and attributes. Nevertheless, please accept all
+  of them, so your system can process future versions of the legal texts without any changes.
+
+  Legal texts transferred by IT-Recht Kanzlei always meet these requirements. Nevertheless, we recommend
+  validating the HTML against them before processing it and rejecting legal texts that deviate from them.
+  Your API endpoint is publicly accessible: should a third party ever obtain the access credentials of your
+  interface, this check prevents them from injecting malicious content into your system disguised as a
+  legal text. The PHP SDK already performs this validation automatically.
 
 You do not have to use all elements if your system cannot use this information.
+
+If IT-Recht Kanzlei transfers a PDF version of the legal text, all `rechtstext_pdf_*` elements are included.
+The only exception may be `rechtstext_pdf` for reasons mentioned above.
 
 There is currently no PDF version of the legal text with the type “impressum”. Accordingly, the
 `rechtstext_pdf_*` elements do not exist when pushing a legal text of this type.
@@ -393,7 +446,7 @@ you are welcome to provide information on how to rectify the error within the er
 | 5          | Value for `rechtstext_text` is empty.                                                                                                                                  |
 | 6          | Value for `rechtstext_html` is empty.                                                                                                                                  |
 | 7          | Value for `rechtstext_pdf` or `rechtstext_pdf_url` is empty or invalid.                                                                                                |
-| 8          | Value for `rechtstext_pdf_filename_suggestion`, `rechtstext_pdf_filenamebase_suggestion` is empty or invalid _(deprecated)_.                                           |
+| 8          | Value for `rechtstext_pdf_localized_filenamebase_suggestion` is empty or invalid.                                                                                      |
 | 19         | Value for `rechtstext_pdf_filenamebase_suggestion` is empty or invalid.                                                                                                |
 | 20         | The store has been closed and no longer exists.                                                                                                                        |
 | 50         | The legal text cannot be saved. Please provide the exact reason in the `error_message` field.                                                                          |
@@ -432,7 +485,6 @@ IT-Recht Kanzlei. The following information is required to integrate your system
 of the IT-Recht Kanzlei:
 
 * Endpoint at which your connection is accessible,
-* Type of data transfer (form-urlencoded or as XML document),
 * Authentication method (token or username/password and password hash algorithm, if applicable)
 * Does your system support PDF attachments
 

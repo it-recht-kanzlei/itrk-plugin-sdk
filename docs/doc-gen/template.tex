@@ -17,6 +17,7 @@
 \usepackage{array}
 \usepackage{booktabs}
 \usepackage{listings}
+\usepackage{needspace}
 \usepackage{calc} % for calculating minipage widths
 \usepackage[a4paper, left=2.5cm, right=2.5cm, top=3cm, bottom=4cm]{geometry}
 
@@ -82,8 +83,7 @@
   {ö}{{\"o}}1
 }
 
-\BeforeBeginEnvironment{lstlisting}{\par\noindent\begin{minipage}{\linewidth}}
-\AfterEndEnvironment{lstlisting}{\end{minipage}\par\addvspace{\topskip}}
+% Page breaks around code blocks and headers are controlled by scripts/keep-together.lua.
 
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}

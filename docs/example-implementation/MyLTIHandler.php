@@ -28,7 +28,8 @@ class MyLTIHandler extends \ITRechtKanzlei\LegalText\Sdk\LTIHandler {
         // Validate the token here.
         // The token is generated once and stored in your system.
         // For more details see the readme.md and LTI::generateToken().
-        return $token == '12345678';
+        // Use hash_equals() to compare the token in constant time.
+        return hash_equals('12345678', $token);
     }
 
     private function getPluginList(): array {
@@ -47,13 +48,8 @@ class MyLTIHandler extends \ITRechtKanzlei\LegalText\Sdk\LTIHandler {
         // return $result;
         // or use the implementation of the parent class.
         //
-        // If you want to share additional data, you can check out the following examples:
+        // If you want to share additional data, you can check out the following example:
         //
-        // Includes the list of installed apache2 modules if php is running as an
-        // apache2 module. This helps the support of IT-Recht Kanzlei to troubleshoot
-        // problematic interactions between the modules and this plugin.
-        $result->includeApacheModules(true);
-
         // Get a list of all available plugins that might interfere with this plugin.
         // This helps with troubleshooting problematic interactions between those plugins.
         $plugins = $this->getPluginList();
